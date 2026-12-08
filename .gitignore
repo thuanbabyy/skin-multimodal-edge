@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Dataset images & large local artifacts
+data/*.png
+data/*.jpg
+data/imgs_part_*/
+
+# Training checkpoints & debug outputs
+*.pt
+*.pth
+*.ckpt
+results/debug_*/
+results/eval/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
