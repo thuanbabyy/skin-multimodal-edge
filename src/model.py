@@ -95,7 +95,12 @@ def build_vision_backbone(backbone_name: str, pretrained: bool = True) -> Tuple[
                 model = timm.create_model(backbone_name, pretrained=False, num_classes=0)
             else:
                 raise
-        num_features = int(getattr(model, "num_features"))
+        was_training = model.training
+        model.eval()
+        with torch.no_grad():
+            probe_out = model(torch.zeros(1, 3, 224, 224))
+        model.train(was_training)
+        num_features = int(probe_out.shape[-1])
         return model, num_features
 
     global _WARNED_NO_TIMM
