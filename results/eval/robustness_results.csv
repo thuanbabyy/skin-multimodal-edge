@@ -1,0 +1,8 @@
+Condition,Balanced_Acc,Macro_F1,Weighted_F1,Macro_AUC
+Clean (0% Missing),0.7634,0.7437,0.7915,0.9382
+30% Missing Metadata,0.7152,0.6966,0.7601,0.9302
+50% Missing Metadata,0.6925,0.6677,0.7341,0.9229
+100% Missing Metadata,0.6365,0.6019,0.6664,0.897
+Gaussian Blur (sigma=2.0),0.6931,0.634,0.7104,0.9182
+Flash Glare (I=0.75),0.4753,0.4563,0.5522,0.8762
+Blur + Glare + 30% Missing,0.4744,0.4521,0.5612,0.8732

@@ -15,8 +15,11 @@ data/imgs_part_*/
 *.pt
 *.pth
 *.ckpt
+*.zip
 results/debug_*/
-results/eval/
+results/debug_folds.csv
+results/smoke_test/
+paper/cover_letter.txt
 
 # OS / IDE
 .DS_Store

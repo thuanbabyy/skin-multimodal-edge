@@ -1,0 +1,25 @@
+{
+  "source": "file:/kaggle/input/datasets/mahdavi1202/skin-cancer/metadata.csv",
+  "n_samples": 2298,
+  "n_unique_patients": 1373,
+  "n_unique_lesions": 1641,
+  "n_splits": 5,
+  "seed": 42,
+  "zero_patient_overlap_verified": true,
+  "class_counts": {
+    "BCC": 845,
+    "ACK": 730,
+    "NEV": 244,
+    "SEK": 235,
+    "SCC": 192,
+    "MEL": 52
+  },
+  "patients_per_fold": {
+    "0": 273,
+    "1": 277,
+    "2": 276,
+    "3": 274,
+    "4": 273
+  },
+  "output_folds_csv": "data/folds.csv"
+}

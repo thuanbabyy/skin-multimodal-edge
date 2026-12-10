@@ -1,0 +1,52 @@
+\begin{table}[t]
+\centering
+\caption{Model complexity and inference latency comparison on PAD-UFES-20.}
+\label{tab:complexity}
+\begin{tabular}{lcccc}
+\toprule
+Model & Params\_M & FLOPs\_G & CPU\_Latency\_ms & GPU\_Latency\_ms \\
+\midrule
+EdgeSkinNet (EdgeNeXt-XXS) & 1.351 & 0.3948 & 17.49 & 7.78 \\
+EdgeSkinNet (MobileViT-XS) & 2.154 & 1.4126 & 55.48 & 9.58 \\
+MobileNetV3-Large & 4.585 & 0.4315 & 21.37 & 6.42 \\
+EfficientNet-B0 & 4.391 & 0.77 & 37.18 & 8.03 \\
+ResNet-50 & 24.088 & 8.2645 & 73.23 & 8.18 \\
+DenseNet-201 & 18.64 & 8.5806 & 132.33 & 26.33 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Ablation study of EdgeSkinNet architectural components.}
+\label{tab:ablation}
+\begin{tabular}{lccccccc}
+\toprule
+Variant & Source & Balanced\_Acc & Balanced\_Acc\_Std & Macro\_F1 & Macro\_F1\_Std & Weighted\_F1 & Macro\_AUC \\
+\midrule
+Vision-Only Backbone & 5-fold ckpt & 0.6604 & 0.0113 & 0.6438 & 0.0157 & 0.6976 & 0.9035 \\
++ Tabular Concat & 5-fold ckpt & 0.7619 & 0.0364 & 0.7546 & 0.0386 & 0.7939 & 0.9437 \\
++ Cross-Modal Gating & 5-fold ckpt & 0.7587 & 0.0231 & 0.7392 & 0.0196 & 0.7849 & 0.9403 \\
+Full EdgeSkinNet (+ FAIN) & 5-fold ckpt & 0.7634 & 0.0296 & 0.7437 & 0.0292 & 0.7915 & 0.9382 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Robustness evaluation under missing clinical metadata and smartphone illumination artifacts.}
+\label{tab:robustness}
+\begin{tabular}{lcccc}
+\toprule
+Condition & Balanced\_Acc & Macro\_F1 & Weighted\_F1 & Macro\_AUC \\
+\midrule
+Clean (0\% Missing) & 0.7634 & 0.7437 & 0.7915 & 0.9382 \\
+30\% Missing Metadata & 0.7152 & 0.6966 & 0.7601 & 0.9302 \\
+50\% Missing Metadata & 0.6925 & 0.6677 & 0.7341 & 0.9229 \\
+100\% Missing Metadata & 0.6365 & 0.6019 & 0.6664 & 0.897 \\
+Gaussian Blur (sigma=2.0) & 0.6931 & 0.634 & 0.7104 & 0.9182 \\
+Flash Glare (I=0.75) & 0.4753 & 0.4563 & 0.5522 & 0.8762 \\
+Blur + Glare + 30\% Missing & 0.4744 & 0.4521 & 0.5612 & 0.8732 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,240 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{placeins}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+
+\begin{document}
+
+\title{EdgeSkinNet: A Lightweight Multimodal Architecture for Smartphone Skin Lesion Diagnosis Under Missing Metadata and Illumination Artifacts}
+
+\author{\IEEEauthorblockN{Nguyen Xuan Thuan}
+\IEEEauthorblockA{\textit{Independent Researcher} \\
+Vietnam \\
+Email: boysthuan9@gmail.com}
+}
+
+\maketitle
+
+\begin{abstract}
+Clinical skin lesion screening using smartphone photography and patient metadata offers accessible early detection in primary care and resource-limited settings. However, existing multimodal models on the PAD-UFES-20 benchmark predominantly rely on parameter-heavy backbones (e.g., ResNet-50, DenseNet-201) unsuitable for on-device edge inference and implicitly assume clean illumination alongside complete patient metadata. In practice, real-world clinical tables exhibit substantial missingness (34.99\%--39.73\% across key demographic and lesion history attributes in PAD-UFES-20), while handheld captures suffer from motion blur and flash glare. We propose \textbf{EdgeSkinNet}, an ultra-lightweight multimodal framework comprising: (1) a \textbf{Frequency-Aware Illumination Normalization (FAIN)} stem using 2D real Fast Fourier Transform (rFFT) to attenuate low-frequency illumination drift while preserving diagnostic phase and high-frequency border geometry; (2) an edge-ready \textbf{EdgeNeXt-XX-Small} visual backbone; and (3) a \textbf{Missing-Modality Resilient Gated Tabular Encoder} paired with \textbf{Reliability-Aware Cross-Modal Gating} trained under stochastic feature and modality dropout. Under strict patient-grouped 5-fold cross-validation (\texttt{StratifiedGroupKFold}, zero patient overlap across 1,373 patients and 2,298 images), EdgeSkinNet achieves \textbf{76.34\%} Balanced Accuracy, \textbf{74.37\%} Macro F1, \textbf{79.15\%} Weighted F1, and \textbf{93.82\%} Macro OvR AUC-ROC---outperforming ResNet-50 and DenseNet-201 across all metrics while requiring only \textbf{1.351M} parameters (17.8$\times$ fewer than ResNet-50), \textbf{0.3948 GFLOPs} (20.9$\times$ fewer), and \textbf{17.49 ms} CPU inference latency. Furthermore, EdgeSkinNet retains 93.02\% and 92.29\% Macro AUC under 30\% and 50\% additional metadata dropout, respectively. Code is publicly available at \url{https://github.com/thuanbabyy/skin-multimodal-edge}.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Skin lesion classification, multimodal learning, edge AI, PAD-UFES-20, missing modality, frequency normalization.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Skin cancer and precancerous lesions represent a growing global health burden, where early triage in primary care substantially improves patient prognosis. Unlike dermoscopic datasets acquired with specialized polarized optics, the PAD-UFES-20 dataset~\cite{pacheco2020pad} captures realistic clinical screening conditions using consumer smartphones paired with patient clinical metadata across six diagnostic categories: Actinic Keratosis (ACK), Basal Cell Carcinoma (BCC), Melanoma (MEL), Nevus (NEV), Seborrheic Keratosis (SEK), and Squamous Cell Carcinoma (SCC).
+
+Prior multimodal approaches on PAD-UFES-20 demonstrate that fusing clinical metadata with visual features improves diagnostic accuracy over vision-only models~\cite{pacheco2021attention}. Nevertheless, deploying such models in mobile or point-of-care edge environments faces three practical barriers:
+\begin{enumerate}
+    \item \textbf{Excessive Computational Footprint:} Conventional backbones such as ResNet-50~\cite{he2016resnet} (24.09M parameters, 8.26 GFLOPs) and DenseNet-201~\cite{huang2017densenet} (18.64M parameters, 8.58 GFLOPs) incur high CPU latency, limiting offline deployment on entry-level smartphones.
+    \item \textbf{Incomplete Clinical Metadata:} Our exploratory analysis of PAD-UFES-20 reveals inherent missingness rates of 34.99\% across smoking, alcohol, pesticide exposure, gender, Fitzpatrick skin type, and lesion diameters, and 39.43\%--39.73\% for parental heritage. Naive concatenation layers assume complete metadata vectors and degrade when fields are omitted during rapid triage.
+    \item \textbf{Smartphone Illumination Artifacts:} Uncontrolled ambient lighting, specular flash glare, and handheld focus blur corrupt low-frequency appearance cues, motivating lightweight frequency-domain stabilization.
+\end{enumerate}
+
+To address these challenges, we introduce \textbf{EdgeSkinNet}. Our main contributions are summarized as follows:
+\begin{itemize}
+    \item We design \textbf{FAIN}, an ultra-lightweight 2D rFFT stem ($\approx$15 learnable parameters) that suppresses low-frequency illumination variations while preserving exact spectral phase and high-frequency lesion textures.
+    \item We develop a \textbf{Missing-Modality Resilient Tabular Encoder} with explicit \texttt{MISSING} category tokens, binary missingness indicators, and \textbf{Reliability-Aware Cross-Modal Gating} conditioned on the observed metadata ratio, trained with stochastic feature and modality dropout.
+    \item Under strict leakage-free 5-fold patient-grouped evaluation, EdgeSkinNet (1.351M parameters, 0.3948 GFLOPs, 17.49 ms CPU latency) surpasses heavy baselines including ResNet-50 and DenseNet-201 across Balanced Accuracy, Macro F1, Weighted F1, and Macro AUC-ROC, while exhibiting graceful degradation under 30\%--100\% metadata missingness and Gaussian blur.
+\end{itemize}
+
+\section{Related Work}
+\textbf{Multimodal Skin Lesion Classification.} Combining clinical metadata with skin lesion imagery aligns deep classifiers with dermatological reasoning. Pacheco and Krohling~\cite{pacheco2021attention} introduced PAD-UFES-20~\cite{pacheco2020pad} and proposed MetaBlock to modulate convolutional feature maps using patient metadata, outperforming naive feature concatenation. However, these pipelines rely on heavier backbones and lack explicit mechanisms for severe test-time metadata dropout or frequency-domain glare suppression.
+
+\textbf{Lightweight Vision Architectures.} Mobile-oriented networks such as MobileNetV3~\cite{howard2019mobilenetv3} and EfficientNet-B0~\cite{tan2019efficientnet} reduce FLOPs via depthwise separable convolutions and neural architecture search. Recently, hybrid CNN-Transformer backbones including MobileViT~\cite{mehta2022mobilevit} and EdgeNeXt~\cite{maaz2022edgenext} combine local convolutional inductive bias with lightweight transposed/channel attention, achieving strong accuracy-latency trade-offs under 2M parameters.
+
+\textbf{Class Imbalance and Explainability.} PAD-UFES-20 exhibits pronounced class imbalance (from 845 BCC samples down to 52 MEL samples), making Focal Loss~\cite{lin2017focal} combined with inverse class-frequency weighting effective for minority-class sensitivity. For clinical interpretability, gradient-based class activation methods such as Grad-CAM~\cite{selvaraju2017gradcam} and pixel-wise LayerCAM~\cite{jiang2021layercam} enable spatial verification that model predictions focus on lesion pathology rather than background skin or lighting artifacts.
+
+\section{Methodology}
+Fig.~\ref{fig:architecture} illustrates the overall architecture of \textbf{EdgeSkinNet}. Given a smartphone RGB image $\mathbf{X} \in \mathbb{R}^{3 \times H \times W}$ and an encoded clinical metadata vector $\mathbf{t} \in \mathbb{R}^{D_{\text{tab}}}$ with observed attribute ratio $r \in [0, 1]$, EdgeSkinNet predicts diagnostic probabilities across the six skin lesion classes.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.55cm and 0.65cm,
+    box/.style={draw, rounded corners=3pt, minimum height=0.85cm, align=center, font=\footnotesize, fill=blue!5},
+    stem/.style={draw, rounded corners=3pt, minimum height=0.85cm, align=center, font=\footnotesize, fill=orange!12},
+    tab/.style={draw, rounded corners=3pt, minimum height=0.85cm, align=center, font=\footnotesize, fill=green!10},
+    fuse/.style={draw, rounded corners=3pt, minimum height=0.95cm, align=center, font=\footnotesize, fill=purple!10},
+    arr/.style={-{Stealth[scale=1.1]}, thick}
+]
+\node[box, fill=gray!10] (img) {Smartphone Image\\$\mathbf{X} \in \mathbb{R}^{3\times 224\times 224}$};
+\node[stem, right=of img] (fain) {FAIN Stem\\(2D rFFT, Phase-Preserving)};
+\node[box, right=of fain] (bb) {EdgeNeXt-XXS\\Backbone ($\mathbf{z}_v$)};
+
+\node[box, fill=gray!10, below=0.9cm of img] (meta) {Clinical Metadata\\(\texttt{MISSING} + Flags)};
+\node[tab, right=of meta] (tabenc) {Gated Tabular\\MLP ($\mathbf{z}_t$)};
+\node[tab, right=of tabenc] (drop) {Observed Ratio $r$\\(Train Dropout)};
+
+\node[fuse, right=0.85cm of bb, yshift=-0.75cm] (gate) {Reliability-Aware\\Cross-Modal Gating};
+\node[box, right=of gate, fill=red!8] (head) {Linear Classifier\\(6 Classes)};
+
+\draw[arr] (img) -- (fain);
+\draw[arr] (fain) -- (bb);
+\draw[arr] (meta) -- (tabenc);
+\draw[arr] (tabenc) -- (drop);
+\draw[thick] (bb.east) -| ([xshift=-0.35cm]gate.west);
+\draw[thick] (drop.east) -| ([xshift=-0.35cm]gate.west);
+\draw[arr] ([xshift=-0.35cm]gate.west) -- (gate.west);
+\draw[arr] (gate) -- (head);
+\end{tikzpicture}
+\caption{Overview of the proposed \textbf{EdgeSkinNet} architecture. The FAIN stem stabilizes illumination in the 2D frequency domain before the ultra-lightweight EdgeNeXt-XXS backbone, while a Gated Tabular MLP and Reliability-Aware Cross-Modal Gating fuse incomplete clinical metadata conditioned on the observed ratio $r$.}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{Frequency-Aware Illumination Normalization (FAIN)}
+Let $\mathcal{F} = \text{rFFT2}(\mathbf{X}) \in \mathbb{C}^{3 \times H \times (W/2+1)}$ denote the orthonormal 2D real Fast Fourier Transform of $\mathbf{X}$. We decompose $\mathcal{F}$ into magnitude $|\mathcal{F}|$ and unit-magnitude phase $\Phi = \mathcal{F} / (|\mathcal{F}| + \epsilon)$. Because uneven smartphone lighting and flash hotspots concentrate energy in low spatial frequencies while lesion boundaries reside in spectral phase and higher frequencies, we define a smooth radial Gaussian low-pass envelope $L(u,v) = \exp(-R(u,v)^2 / (2\sigma_c^2))$ over normalized frequency radius $R(u,v)$ (with $\sigma_c = 0.18$) and high-pass complement $H(u,v) = 1 - L(u,v)$. Channel-wise learnable gains $\boldsymbol{\alpha}_{\text{low}} = \sigma(\mathbf{w}_{\text{low}})$ and $\boldsymbol{\beta}_{\text{high}} = 0.5\tanh(\mathbf{w}_{\text{high}})$ reweight the magnitude spectrum while preserving $\Phi$ identically:
+\begin{equation}
+\hat{\mathcal{F}} = \left[ |\mathcal{F}| \odot \left( (1 - \boldsymbol{\alpha}_{\text{low}} L) + \boldsymbol{\beta}_{\text{high}} H \right) \right] \odot \Phi.
+\end{equation}
+After inverse transform $\tilde{\mathbf{X}} = \text{InstanceNorm2d}(\text{irFFT2}(\hat{\mathcal{F}}))$, a learnable per-channel residual gate $\boldsymbol{\gamma} = \sigma(\mathbf{w}_{\text{res}})$ blends normalized and raw inputs: $\mathbf{X}_{\text{FAIN}} = (1 - \boldsymbol{\gamma}) \odot \mathbf{X} + \boldsymbol{\gamma} \odot \tilde{\mathbf{X}}$. FAIN adds negligible parameter and latency overhead.
+
+\subsection{Leakage-Free Tabular Encoding and Cross-Modal Gating}
+All identifiers and target proxies (\texttt{patient\_id}, \texttt{lesion\_id}, \texttt{img\_id}, \texttt{diagnostic}, \texttt{biopsed}) are strictly excluded from input features. For numerical attributes (\texttt{age}, \texttt{diameter\_1}, \texttt{diameter\_2}, \texttt{fitspatrick}), fold-specific training medians impute missing entries alongside explicit binary missingness indicators (\texttt{\_is\_missing}), and a \texttt{StandardScaler} is fitted exclusively on the training fold. Categorical attributes include an explicit \texttt{MISSING} vocabulary token so both natural and test-time missingness map deterministically.
+
+A Gated Linear Unit (GLU)-style residual MLP encodes $\mathbf{t}$ into $\mathbf{h}_t \in \mathbb{R}^{d}$ ($d=128$). Visual features $\mathbf{z}_v$ and tabular embeddings $\mathbf{h}_t$ are projected to $\mathbf{v}, \mathbf{t}' \in \mathbb{R}^{d}$ and concatenated with the scalar observation ratio $r \in [0, 1]$ (fraction of non-missing clinical attributes) to compute modality reliability gates:
+\begin{align}
+\mathbf{g}_v &= \sigma(\mathbf{W}_v [\mathbf{v}; \mathbf{t}'; r]), \quad
+\mathbf{g}_t = r \cdot \sigma(\mathbf{W}_t [\mathbf{v}; \mathbf{t}'; r]), \\
+\mathbf{g}_{vt} &= r \cdot \sigma(\mathbf{W}_{vt} [\mathbf{v}; \mathbf{t}'; r]), \\
+\mathbf{z}_{\text{fused}} &= \text{LayerNorm}\big(\mathbf{v} + \mathbf{g}_v \odot \mathbf{v} + \mathbf{g}_t \odot \mathbf{t}' + \mathbf{g}_{vt} \odot (\mathbf{v} \odot \mathbf{t}')\big).
+\end{align}
+Multiplying $\mathbf{g}_t$ and $\mathbf{g}_{vt}$ by $r$ guarantees smooth fallback to the residual vision pathway $\mathbf{v} + \mathbf{g}_v \odot \mathbf{v}$ when metadata is completely absent ($r=0$). During training, we apply stochastic attribute dropout ($p_{\text{feat}} = 0.30$) and full modality dropout ($p_{\text{mod}} = 0.15$).
+
+\subsection{Imbalance-Aware Optimization}
+To counter class imbalance, we train with Weighted Focal Loss~\cite{lin2017focal} ($\gamma = 2.0$) weighted by normalized inverse class frequencies $\alpha_c$ computed strictly from each training fold:
+\begin{equation}
+\mathcal{L}_{\text{Focal}} = -\frac{1}{N}\sum_{i=1}^{N} \alpha_{y_i} (1 - p_{i, y_i})^{\gamma} \log(p_{i, y_i}).
+\end{equation}
+
+\section{Experimental Setup}
+\textbf{Dataset and Leakage-Free Splitting.} We evaluate on PAD-UFES-20~\cite{pacheco2020pad} (2,298 smartphone images, 1,641 lesions, 1,373 unique patients) across six classes: BCC (845), ACK (730), NEV (244), SEK (235), SCC (192), and MEL (52). Because a single patient can contribute multiple lesions, we split using 5-fold \texttt{StratifiedGroupKFold} grouped by \texttt{patient\_id} and stratified by \texttt{diagnostic} (seed 42), verifying zero patient overlap across all folds (273--277 patients and 441--490 samples per fold).
+
+\textbf{Training and Metrics.} Images are resized to $224 \times 224$ with random horizontal/vertical flips, $\pm 30^\circ$ rotation, and color jittering during training. All models are trained for 40 epochs with AdamW ($\text{lr}=3\times 10^{-4}$, weight decay $10^{-4}$), cosine annealing, and batch size 64 on NVIDIA GPU. We report 5-fold mean and standard deviation for Balanced Accuracy, Macro F1, Weighted F1, and Macro One-vs-Rest (OvR) AUC-ROC, along with parameters (M), FLOPs (G via \texttt{thop}), and single-image CPU/GPU latency (ms).
+
+\section{Results and Discussion}
+
+\subsection{Comparison Against SOTA Baselines and Model Complexity}
+Table~\ref{tab:sota} compares EdgeSkinNet (with EdgeNeXt-XXS and MobileViT-XS backbones) against four multimodal baselines (MobileNetV3-Large, EfficientNet-B0, ResNet-50, DenseNet-201) using standard MLP concatenation.
+
+\begin{table*}[t]
+\centering
+\caption{5-Fold Cross-Validation Performance and Edge Complexity Comparison on PAD-UFES-20 (Mean $\pm$ Std).}
+\label{tab:sota}
+\begin{tabular}{lccccccc}
+\toprule
+Model & Params (M) & FLOPs (G) & CPU (ms) & Balanced Acc & Macro F1 & Weighted F1 & Macro AUC-ROC \\
+\midrule
+\textbf{EdgeSkinNet (EdgeNeXt-XXS)} & \textbf{1.351} & \textbf{0.3948} & \textbf{17.49} & \textbf{0.7634 $\pm$ 0.0296} & \textbf{0.7437 $\pm$ 0.0292} & \textbf{0.7915 $\pm$ 0.0267} & \textbf{0.9382 $\pm$ 0.0066} \\
+EdgeSkinNet (MobileViT-XS) & 2.154 & 1.4126 & 55.48 & 0.7284 $\pm$ 0.0149 & 0.7169 $\pm$ 0.0125 & 0.7784 $\pm$ 0.0215 & 0.9377 $\pm$ 0.0069 \\
+MobileNetV3-Large & 4.585 & 0.4315 & 21.37 & 0.7193 $\pm$ 0.0230 & 0.7155 $\pm$ 0.0129 & 0.7655 $\pm$ 0.0176 & 0.9268 $\pm$ 0.0115 \\
+EfficientNet-B0 & 4.391 & 0.7700 & 37.18 & 0.7109 $\pm$ 0.0208 & 0.7112 $\pm$ 0.0271 & 0.7658 $\pm$ 0.0284 & 0.9283 $\pm$ 0.0118 \\
+ResNet-50 & 24.088 & 8.2645 & 73.23 & 0.7437 $\pm$ 0.0185 & 0.7179 $\pm$ 0.0245 & 0.7613 $\pm$ 0.0300 & 0.9359 $\pm$ 0.0095 \\
+DenseNet-201 & 18.640 & 8.5806 & 132.33 & 0.7301 $\pm$ 0.0216 & 0.7210 $\pm$ 0.0137 & 0.7726 $\pm$ 0.0231 & 0.9364 $\pm$ 0.0077 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+EdgeSkinNet (EdgeNeXt-XXS) achieves the best diagnostic performance across every classification metric while simultaneously exhibiting the lowest parameter count, FLOPs, and CPU inference latency. Specifically, it surpasses ResNet-50 by +1.97\% Balanced Accuracy and +2.58\% Macro F1 while using 17.8$\times$ fewer parameters, 20.9$\times$ fewer FLOPs, and running 4.2$\times$ faster on CPU (17.49 ms, $\approx$57 FPS).
+
+\subsection{Ablation Study}
+Table~\ref{tab:ablation} isolates the effect of each architectural module on clean 5-fold validation splits. Incorporating clinical metadata yields a +10.15\% to +10.30\% jump in Balanced Accuracy over the vision-only backbone (0.6604). While standard concatenation trained without dropout achieves slightly higher clean-split Macro F1 (0.7546) and Macro AUC (0.9437), it exhibits the highest cross-fold variance ($\text{Std} = 0.0364$ in Balanced Accuracy, $0.0386$ in Macro F1). Adding Cross-Modal Gating with stochastic missingness training stabilizes cross-fold performance (reducing Balanced Accuracy Std to 0.0231), and integrating FAIN in the full EdgeSkinNet achieves the highest Balanced Accuracy (0.7634).
+
+\begin{table}[!t]
+\centering
+\caption{5-Fold Ablation Study of EdgeSkinNet Components.}
+\label{tab:ablation}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Variant & Bal. Acc & Macro F1 & W. F1 & Macro AUC \\
+\midrule
+Vision-Only & 0.6604 & 0.6438 & 0.6976 & 0.9035 \\
++ Tabular Concat & 0.7619 & \textbf{0.7546} & \textbf{0.7939} & \textbf{0.9437} \\
++ Cross-Modal Gating & 0.7587 & 0.7392 & 0.7849 & 0.9403 \\
+\textbf{Full EdgeSkinNet (+ FAIN)} & \textbf{0.7634} & 0.7437 & 0.7915 & 0.9382 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Robustness Under Missing Metadata and Image Artifacts}
+Table~\ref{tab:robustness} evaluates EdgeSkinNet under progressive metadata dropout and synthetic smartphone corruptions. Under 30\% and 50\% additional metadata missingness, EdgeSkinNet maintains 0.7152 and 0.6925 Balanced Accuracy (0.9302 and 0.9229 Macro AUC)---still outperforming the clean Vision-Only model (0.6604). Even when 100\% of clinical metadata is absent, the reliability gate falls back gracefully to 0.6365 Balanced Accuracy and 0.8970 Macro AUC. Under Gaussian blur ($\sigma = 2.0$), Balanced Accuracy stays at 0.6931 (0.9182 Macro AUC). Severe synthetic flash glare ($I=0.75$) causes pixel saturation that lowers Balanced Accuracy to 0.4753 while preserving a discriminative 0.8762 Macro AUC, indicating that adding flash-glare augmentation during training is a promising direction for future work.
+
+\begin{table}[!t]
+\centering
+\caption{Robustness Stress-Test of EdgeSkinNet Across Missing Metadata and Illumination/Blur Corruptions.}
+\label{tab:robustness}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Condition & Bal. Acc & Macro F1 & W. F1 & Macro AUC \\
+\midrule
+Clean (0\% Missing) & 0.7634 & 0.7437 & 0.7915 & 0.9382 \\
+30\% Missing Metadata & 0.7152 & 0.6966 & 0.7601 & 0.9302 \\
+50\% Missing Metadata & 0.6925 & 0.6677 & 0.7341 & 0.9229 \\
+100\% Missing Metadata & 0.6365 & 0.6019 & 0.6664 & 0.8970 \\
+Gaussian Blur ($\sigma=2.0$) & 0.6931 & 0.6340 & 0.7104 & 0.9182 \\
+Flash Glare ($I=0.75$) & 0.4753 & 0.4563 & 0.5522 & 0.8762 \\
+Blur + Glare + 30\% Miss. & 0.4744 & 0.4521 & 0.5612 & 0.8732 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Visual Interpretability via LayerCAM}
+Because hybrid attention stages in EdgeNeXt mix global context with bidirectional feature signs, global gradient averaging in standard Grad-CAM can diffuse onto surrounding skin. We therefore apply pixel-wise LayerCAM~\cite{jiang2021layercam} on the penultimate spatial stage (\texttt{stages[-2]}, $14 \times 14$ resolution), aggregating aligned positive and negative gradient-activation contributions. Fig.~\ref{fig:gradcam} presents representative visualizations across all six PAD-UFES-20 classes (BCC, MEL, SCC, ACK, NEV, and SEK), demonstrating that EdgeSkinNet tightly localizes malignant and benign lesions---even ignoring clinical pen markings around the melanoma border (MEL).
+
+\begin{figure*}[!t]
+\centering
+\begin{minipage}[b]{0.32\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/layercam_BCC_1_conf0.89.png}\\
+  {\footnotesize (a) BCC (conf: 0.89)}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.32\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/layercam_MEL_1_conf0.84.png}\\
+  {\footnotesize (b) MEL (conf: 0.84)}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.32\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/layercam_SCC_0_conf0.92.png}\\
+  {\footnotesize (c) SCC (conf: 0.92)}
+\end{minipage}\\[5pt]
+\begin{minipage}[b]{0.32\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/layercam_ACK_0_conf0.81.png}\\
+  {\footnotesize (d) ACK (conf: 0.81)}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.32\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/layercam_NEV_0_conf0.97.png}\\
+  {\footnotesize (e) NEV (conf: 0.97)}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.32\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/layercam_SEK_1_conf0.94.png}\\
+  {\footnotesize (f) SEK (conf: 0.94)}
+\end{minipage}
+\caption{LayerCAM visualizations of EdgeSkinNet (\texttt{stages[-2]}) across all six PAD-UFES-20 classes on Fold~0 validation samples (left: smartphone image; right: heatmap overlay).}
+\label{fig:gradcam}
+\end{figure*}
+
+\section{Conclusion}
+We presented EdgeSkinNet, an edge-efficient multimodal architecture for smartphone skin lesion diagnosis that integrates Frequency-Aware Illumination Normalization (FAIN), an EdgeNeXt-XX-Small backbone, and Reliability-Aware Cross-Modal Gating. Under leakage-free 5-fold patient-grouped evaluation on PAD-UFES-20, EdgeSkinNet outperforms heavy baselines such as ResNet-50 and DenseNet-201 across all classification metrics while using 17.8$\times$ fewer parameters than ResNet-50 and running in 17.49 ms on CPU, maintaining robust performance even under 30\%--50\% missing clinical metadata. Future work will incorporate glare-aware training augmentations and mobile deployment via ONNX/TensorFlow Lite.
+
+\FloatBarrier
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
